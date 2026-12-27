@@ -1,0 +1,13 @@
+{
+  "name": "family-admin-android",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node ../node_modules/vite/bin/vite.js --mode server",
+    "build": "npm run typecheck && node ../node_modules/vite/bin/vite.js build --mode server",
+    "typecheck": "node ../node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.json",
+    "test": "node ../node_modules/vitest/vitest.mjs run",
+    "android:apk": "powershell -NoProfile -File ./build-apk.ps1"
+  }
+}
