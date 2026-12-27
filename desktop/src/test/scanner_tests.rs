@@ -4,6 +4,18 @@ use tempfile::tempdir;
 
 use crate::scanner::{ResourceKind, scan_roots};
 
+#[cfg(target_os = "linux")]
+#[test]
+fn distinguishes_linux_paths_that_differ_only_by_case() {
+    let root = tempdir().unwrap();
+    for name in ["Photo.jpg", "photo.jpg"] {
+        fs::write(root.path().join(name), b"photo").unwrap();
+    }
+    let result = scan_roots(ResourceKind::Photo, &[root.path().to_owned()]);
+    assert_eq!(result.resources.len(), 2);
+    assert_ne!(result.resources[0].id, result.resources[1].id);
+}
+
 #[test]
 fn reads_photo_dimensions_from_png_header() {
     let temp_dir = tempdir().expect("create temp directory");

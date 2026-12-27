@@ -1,0 +1,73 @@
+name: Ubuntu 桌面版
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 服务模式
+        required: true
+        type: choice
+        default: local
+        options:
+          - local
+          - server
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 安装桌面构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth xdotool imagemagick dbus-x11 fonts-noto-cjk
+          rustup update stable
+          npm ci
+      - name: 验证照片目录和本机文件操作
+        run: |
+          npm run test -- --maxWorkers=4
+          cargo +stable test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - name: 构建并检查安装包
+        env:
+          MODE: ${{ inputs.mode }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          npm run "tauri:build:$MODE"
+          deb=(src-tauri/target/release/bundle/deb/*.deb)
+          dpkg-deb --info "${deb[0]}"
+          dpkg-deb --extract "${deb[0]}" "$RUNNER_TEMP/family-admin"
+          test -x "$RUNNER_TEMP/family-admin/usr/bin/family-admin-desktop"
+          grep -Fx 'Name=家庭管理' "$RUNNER_TEMP/family-admin"/usr/share/applications/*.desktop
+          sudo apt-get install -y "./${deb[0]}"
+      - name: 在虚拟显示器中启动已安装的应用并检查登录页
+        run: |
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bash src/test/ubuntu_launch.sh
+      - name: 在 WebKit 和 Chromium 中对比布局及交互
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install playwright==1.66.1
+          "$RUNNER_TEMP/ui/bin/playwright" install --with-deps webkit chromium
+          "$RUNNER_TEMP/ui/bin/python" src/test/desktop_smoke.py dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-login
+          path: desktop/ubuntu-login.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-admin-ubuntu-${{ inputs.mode }}-amd64
+          path: desktop/src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error

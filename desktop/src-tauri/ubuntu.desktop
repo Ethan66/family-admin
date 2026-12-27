@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=家庭管理
+Exec={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Office;

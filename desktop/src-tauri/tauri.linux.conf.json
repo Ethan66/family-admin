@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "family-admin-desktop",
+  "bundle": {
+    "targets": ["deb"],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "ubuntu.desktop",
+        "depends": ["xdg-utils"],
+        "recommends": ["fonts-noto-cjk"]
+      }
+    }
+  }
+}

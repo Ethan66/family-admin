@@ -1,12 +1,12 @@
 # 家序 · 家庭管理后台
 
-一个支持多家庭租户隔离的家庭资料管理系统。Windows 桌面端位于 `desktop/`，后端位于 `server/`；原 Web 管理端保留在 `web/`，不再作为当前交付入口。
+一个支持多家庭租户隔离的家庭资料管理系统。Windows 和 Ubuntu 桌面端共用 `desktop/` 中的页面、样式和业务逻辑。后端位于 `server/`，原 Web 管理端保留在 `web/`，不再作为当前交付入口。
 
 ## 功能
 
 - 家庭概览、收入支出、家庭管理和审计日志
 - 桌面端扫描本机照片、影片、Markdown/TXT 笔记和图片/PDF 试卷
-- 本地文件只保存绝对路径与元数据索引，不复制、不上传、不删除源文件
+- 扫描只建立索引，不上传原件。用户主动整理照片时可以改名、移动或移入系统回收站
 - 一个家庭对应一个租户，业务数据和图片文件均按家庭隔离
 - 普通成员只能修改或删除本人创建的数据
 - 超级管理员管理家庭和成员账号，并可选择家庭读写业务数据
@@ -27,7 +27,7 @@
 
 ## 桌面端开发
 
-环境要求：Node.js、Rust stable、Visual Studio 2022 Build Tools（Desktop development with C++）和 Windows 10 x64 1803 及以上。
+Windows 开发环境需要 Node.js、Rust stable、Visual Studio 2022 Build Tools（Desktop development with C++）和 Windows 10 x64 1803 及以上。Ubuntu 的依赖和命令见下方「Ubuntu 桌面版」。
 
 ```shell
 cd desktop
@@ -55,7 +55,7 @@ VITE_API_BASE_URL=https://family.example.com/api
 
 `.env.server` 只保存在本机，不提交到代码仓库。`VITE_API_BASE_URL` 是打包后用户可见的公开配置，不能在其中填写密钥或 Token。
 
-桌面端资源索引保存在 `%APPDATA%/FamilyAdmin/families/<familyId>/resource-index.json`。照片、影片和试卷的资料保存在同一家庭索引的 `metadataById` 中。重新扫描会按照磁盘现状更新对应资源类型的文件清单，并保留已填写的资料；原始文件不会被复制、上传或删除。
+桌面端资源索引按家庭保存在 `FamilyAdmin/families/<familyId>/resource-index.json`。Windows 的基准目录是 `%APPDATA%`，Ubuntu 是 `$XDG_CONFIG_HOME`（默认 `~/.config`）。照片资料还会写入照片根目录的 JSON。换电脑后需在新系统重新选择本机目录并扫描。
 
 ### 构建 Windows 安装包
 
@@ -73,6 +73,48 @@ npm run tauri:build:server
 ```
 
 NSIS 安装包生成到 `desktop/src-tauri/target/release/bundle/nsis/`。
+
+### Ubuntu 桌面版
+
+以 Ubuntu 24.04 LTS x86_64 为构建环境。先安装 Node.js 24 和 Rust stable，再在 Ubuntu 上从仓库根目录执行以下命令。请在 Ubuntu 上独立安装依赖，避免直接复用 Windows 的 `node_modules`。
+
+```bash
+sudo apt update
+sudo apt install -y build-essential curl wget file pkg-config libwebkit2gtk-4.1-dev \
+  libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils fonts-noto-cjk
+cd desktop
+npm ci
+
+# 连接本机 Java 服务，开发和打包分别执行
+npm run tauri:dev:local
+npm run tauri:build:local
+
+# 连接远程服务，首次使用先编辑 .env.server 中的 VITE_API_BASE_URL
+cp -n .env.server.example .env.server
+npm run tauri:dev:server
+npm run tauri:build:server
+```
+
+选择一种服务模式打包即可。两个模式使用相同包名和版本，后一次构建会覆盖前一次的安装包。安装包不含 Java 后端。
+
+```bash
+# 在 desktop/ 下安装，之后从应用菜单打开「家庭管理」
+sudo apt install ./src-tauri/target/release/bundle/deb/*.deb
+```
+
+也可在工作流进入默认分支后，从 GitHub Actions 手动运行「Ubuntu 桌面版」。选择 `server` 时需先设置仓库变量 `VITE_API_BASE_URL`。运行成功后从该次运行的 Artifacts 下载安装包压缩文件。
+
+工作流会执行前端和 Rust 测试，在隔离的回收站中检查照片和文件夹内容，安装生成的 `.deb`，并在虚拟显示器中启动应用、检查登录页渲染和保存截图。浏览器测试使用模拟服务和模拟照片索引，在 WebKit 和 Chromium 中检查登录、概览、照片目录、会话恢复和退出，并对比两种窗口尺寸下的关键区域。
+
+本地可在 `desktop/` 下用以下命令复跑浏览器测试（需要 Python 和 uv）。
+
+```bash
+npm run build -- --mode local-service
+uv run --no-project --with playwright==1.66.1 playwright install webkit chromium
+uv run --no-project --with playwright==1.66.1 python src/test/desktop_smoke.py dist
+```
+
+实机验收还需检查真实服务登录、中文字体、文件定位、回收站恢复、PDF 预览和系统默认播放器。挂载点不支持回收站时应报错并保留原文件。
 
 ## Hermes 微信对话接入
 

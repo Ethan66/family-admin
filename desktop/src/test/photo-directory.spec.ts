@@ -27,6 +27,24 @@ function photoIndex(): ResourceIndex {
 }
 
 describe('photo directory tree', () => {
+  it('keeps Ubuntu folders distinct by case and treats backslashes as name characters', () => {
+    const index = photoIndex()
+    index.roots.photos = ['/home/me/照片/']
+    index.photoDirectories = []
+    index.resources = [
+      photo('a', '/home/me/照片/Trip/a.jpg'),
+      photo('b', '/home/me/照片/trip/b.jpg'),
+      photo('c', '/home/me/照片/Trip\\2026/c.jpg'),
+    ]
+    const [root] = buildPhotoDirectoryTree(index)
+    expect(root.children.map(({ name, count }) => [name, count])).toEqual(expect.arrayContaining([
+      ['Trip', 1], ['trip', 1], ['Trip\\2026', 1],
+    ]))
+    expect(isPhotoDirectlyInDirectory(index.resources[0].path, '/home/me/照片/trip')).toBe(false)
+    expect(isPhotoDirectlyInDirectory('/a.jpg', '/')).toBe(true)
+    expect(isPhotoDirectlyInDirectory('C:\\Photos\\a.jpg', 'c:/photos')).toBe(true)
+  })
+
   it('includes nested and empty folders under separate roots with descendant counts', () => {
     const tempTree = buildPhotoDirectoryTree(photoIndex())
 

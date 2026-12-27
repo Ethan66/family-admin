@@ -58,7 +58,17 @@ fn recycle_file_on_sta(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn recycle_file(path: &Path) -> Result<(), String> {
+    use gio::prelude::FileExt;
+
+    // 不支持回收站的挂载点必须报错，不能回退为永久删除。
+    gio::File::for_path(path)
+        .trash(gio::Cancellable::NONE)
+        .map_err(|error| format!("无法移入回收站：{error}"))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn recycle_file(_path: &Path) -> Result<(), String> {
-    Err("当前仅支持 Windows 回收站".to_owned())
+    Err("当前系统暂不支持回收站".to_owned())
 }

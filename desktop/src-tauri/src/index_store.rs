@@ -152,7 +152,11 @@ fn photo_relative_path(root: &Path, path: &Path) -> Option<String> {
     if relative.as_os_str().is_empty() {
         return None;
     }
-    Some(relative.to_string_lossy().replace('\\', "/"))
+    Some(
+        relative
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/"),
+    )
 }
 
 fn photo_owner_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
@@ -475,7 +479,7 @@ pub fn index_path(family_id: i64) -> Result<PathBuf, String> {
     if family_id <= 0 {
         return Err("家庭 ID 无效".to_owned());
     }
-    let config_dir = dirs::config_dir().ok_or_else(|| "无法获取系统 AppData 目录".to_owned())?;
+    let config_dir = dirs::config_dir().ok_or_else(|| "无法获取系统配置目录".to_owned())?;
     Ok(config_dir
         .join("FamilyAdmin")
         .join("families")
@@ -1022,7 +1026,16 @@ fn rename_photo_without_overwrite(source: &Path, target: &Path) -> Result<(), St
         .map_err(|error| error.to_string())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn rename_photo_without_overwrite(source: &Path, target: &Path) -> Result<(), String> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    // 由内核原子检查目标，避免覆盖并发创建的文件或悬空符号链接。
+    renameat_with(CWD, source, CWD, target, RenameFlags::NOREPLACE)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn rename_photo_without_overwrite(source: &Path, target: &Path) -> Result<(), String> {
     if target.exists() {
         return Err("同目录下已存在同名照片".to_owned());

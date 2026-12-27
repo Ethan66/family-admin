@@ -21,7 +21,7 @@ import {
 } from '@/api/resources'
 import { useAuthStore } from '@/stores/auth'
 import type { ExamDetails, MovieDetails, PhotoDetails, ResourceEntry, ResourceIndex, ResourceKind, ResourceMetadata } from '@/types/resource'
-import { buildPhotoDirectoryTree, isPhotoDirectlyInDirectory, type PhotoDirectoryNode } from '@/utils/photoDirectory'
+import { buildPhotoDirectoryTree, isPhotoDirectlyInDirectory, photoDirectoryName, photoDirectoryOf, type PhotoDirectoryNode } from '@/utils/photoDirectory'
 import { buildPhotoRows } from '@/utils/photoWall'
 import { formatFileSize, resolveActiveFamilyId } from '@/utils/resource'
 import LocalPhotoThumbnail from './LocalPhotoThumbnail.vue'
@@ -105,7 +105,7 @@ const photoDirectoryOptions = computed(() => {
   collect(photoDirectoryTree.value, 0)
   return options
 })
-const activePhotoDirectoryName = computed(() => activePhotoDirectory.value?.split(/[\\/]/).filter(Boolean).at(-1) ?? '全部照片')
+const activePhotoDirectoryName = computed(() => activePhotoDirectory.value ? photoDirectoryName(activePhotoDirectory.value) : '全部照片')
 const extensions = computed(() => [...new Set(allResources.value.map((resource) => resource.extension))].sort())
 function metadataFor(resource: ResourceEntry): ResourceMetadata | undefined {
   return resourceIndexData.value?.metadataById?.[resource.id]
@@ -546,7 +546,7 @@ async function handleDeletePhotoSubfolder(path: string): Promise<void> {
   if (props.kind !== 'PHOTO' || activeFamilyId.value === null || isScanning.value || isMovingPhotos.value || isCreatingPhotoSubfolder.value || isBatchDeleting.value || isDeletingPhotoDirectory.value || isSavingMetadata.value || isBatchMetadataSaving.value || deletingPhotoId.value !== null) return
   if (roots.value.includes(path) || !photoDirectoryOptions.value.some((option) => option.path === path && !option.isRoot)) return
   const tempFamilyId = activeFamilyId.value
-  const tempFolderName = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+  const tempFolderName = photoDirectoryName(path)
   try {
     await ElMessageBox.confirm(`将子文件夹“${tempFolderName}”及其所有内容移入系统回收站？`, '删除照片子文件夹', {
       type: 'warning', confirmButtonText: '移入回收站', cancelButtonText: '取消',
@@ -992,7 +992,7 @@ onBeforeUnmount(() => {
                   <div><span>文件名</span><strong :title="selectedPhoto.name">{{ selectedPhoto.name }}</strong></div>
                   <div><span>文件大小</span><strong>{{ formatFileSize(selectedPhoto.size) }}</strong></div>
                   <div><span>修改日期</span><strong>{{ selectedPhoto.modifiedAt.slice(0, 10) }}</strong></div>
-                  <div><span>所在目录</span><strong :title="selectedPhoto.path">{{ selectedPhoto.path.replace(/[\\/][^\\/]+$/, '') }}</strong></div>
+                  <div><span>所在目录</span><strong :title="selectedPhoto.path">{{ photoDirectoryOf(selectedPhoto.path) }}</strong></div>
                 </div>
               </el-form>
             </div>

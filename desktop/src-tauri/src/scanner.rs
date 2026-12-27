@@ -171,10 +171,11 @@ pub(crate) fn create_resource_entry(
         .as_ref()
         .and_then(|dimensions| u32::try_from(dimensions.height).ok());
     let mut hasher = Sha256::new();
-    hasher.update(format!(
-        "{kind:?}:{}",
-        canonical_path.to_string_lossy().to_lowercase()
-    ));
+    hasher.update(format!("{kind:?}:"));
+    #[cfg(windows)]
+    hasher.update(canonical_path.to_string_lossy().to_lowercase());
+    #[cfg(not(windows))]
+    hasher.update(canonical_path.as_os_str().as_encoded_bytes());
 
     Ok(ResourceEntry {
         id: hex::encode(hasher.finalize()),

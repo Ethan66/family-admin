@@ -883,6 +883,70 @@ fn rejects_existing_photo_name_without_overwriting_either_file() {
     assert_eq!(index.resources[0].id, resource.id);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn ubuntu_trash_preserves_photo_and_folder_contents() {
+    use crate::recycle_bin::recycle_file;
+    use std::fs;
+
+    // GIO 缓存进程的 XDG 目录，子进程确保不会读写用户自己的回收站。
+    if std::env::var_os("FAMILY_ADMIN_TEST_TRASH").is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "index_store_tests::ubuntu_trash_preserves_photo_and_folder_contents",
+            ])
+            .env("FAMILY_ADMIN_TEST_TRASH", home.path())
+            .env("HOME", home.path())
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .status()
+            .unwrap();
+        assert!(result.success());
+        assert!(
+            home.path()
+                .join("data/Trash/info/旅行.jpg.trashinfo")
+                .is_file()
+        );
+        return;
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let photo = root.path().join("旅行.jpg");
+    let album = root.path().join("家庭相册");
+    fs::create_dir(&album).unwrap();
+    fs::write(&photo, b"first").unwrap();
+    fs::write(album.join("photo.jpg"), b"second").unwrap();
+    recycle_file(&photo).unwrap();
+    recycle_file(&album).unwrap();
+    assert!(!photo.exists() && !album.exists());
+    let files = dirs::data_dir().unwrap().join("Trash/files");
+    assert_eq!(fs::read(files.join("旅行.jpg")).unwrap(), b"first");
+    assert_eq!(
+        fs::read(files.join("家庭相册/photo.jpg")).unwrap(),
+        b"second"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rename_preserves_dangling_symlink_at_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut index, resource) = indexed_photo(directory.path(), "IMG_001.jpg");
+    let target = directory.path().join("旅行.jpg");
+    std::os::unix::fs::symlink("missing", &target).unwrap();
+
+    let result = persist_resource_metadata(
+        &mut index,
+        &resource.id,
+        photo_metadata("旅行", "家人"),
+        |_| Ok(()),
+    );
+    assert!(result.is_err());
+    assert!(target.is_symlink());
+    assert!(resource.path.is_file());
+}
+
 #[test]
 fn rejects_invalid_windows_photo_names_before_touching_file() {
     let directory = tempfile::tempdir().unwrap();

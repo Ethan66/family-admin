@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -162,10 +161,43 @@ pub fn open_with_default_app(family_id: i64, path: PathBuf) -> Result<(), String
 pub fn reveal_in_explorer(family_id: i64, path: PathBuf) -> Result<(), String> {
     let index = load_index(family_id)?;
     let resource = find_validated_resource(&index, &path)?;
-    Command::new("explorer")
+    #[cfg(windows)]
+    std::process::Command::new("explorer")
         .arg(format!("/select,{}", resource.path.to_string_lossy()))
         .spawn()
         .map_err(|error| error.to_string())?;
+    #[cfg(not(windows))]
+    {
+        #[cfg(target_os = "linux")]
+        if show_in_file_manager(&resource.path).is_ok() {
+            return Ok(());
+        }
+        // 部分文件管理器不支持 ShowItems，至少打开所在目录。
+        let parent = resource.path.parent().ok_or("无法获取文件所在目录")?;
+        opener::open(parent).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn show_in_file_manager(path: &std::path::Path) -> Result<(), gio::glib::Error> {
+    use gio::prelude::{FileExt, ToVariant};
+    use gio::{BusType, Cancellable, DBusCallFlags};
+
+    let uri = gio::File::for_path(path).uri().to_string();
+    let parameters = (vec![uri], "").to_variant();
+    let bus = gio::bus_get_sync(BusType::Session, Cancellable::NONE)?;
+    bus.call_sync(
+        Some("org.freedesktop.FileManager1"),
+        "/org/freedesktop/FileManager1",
+        "org.freedesktop.FileManager1",
+        "ShowItems",
+        Some(&parameters),
+        None,
+        DBusCallFlags::NONE,
+        3000,
+        Cancellable::NONE,
+    )?;
     Ok(())
 }
 
